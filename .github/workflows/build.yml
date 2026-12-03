@@ -25,90 +25,40 @@ jobs:
         cmdline-tools-version: 11076708
         packages: 'platforms;android-34 build-tools;34.0.0'
 
-    - name: Fix bubblewrap and AppArmor
-      run: |
-        sudo apt-get update -qq
-        sudo apt-get install -y bubblewrap socat
-        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-        if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
-          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
-        fi
-
-    - name: Install Bubblewrap CLI
-      run: npm install -g @bubblewrap/cli
-
     - name: Fix Android SDK Path
       run: |
         sudo ln -sfn /usr/local/lib/android/sdk/cmdline-tools/latest/bin /usr/local/lib/android/sdk/bin || true
+
+    - name: Install Bubblewrap CLI
+      run: npm install -g @bubblewrap/cli
 
     - name: Generate Keystore
       run: |
         keytool -genkey -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass password123 -keypass password123 -dname "CN=Najm, OU=Dev, O=Najm, L=Sanaa, S=Sanaa, C=YE"
 
-    - name: Create TWA Manifest
-      run: |
-        cat <<EOF > twa-manifest.json
-        {
-          "packageId": "com.najm.app2",
-          "host": "saleemnasser390-debug.github.io",
-          "name": "نجم الجملة 2",
-          "launcherName": "نجم الجملة",
-          "display": "standalone",
-          "themeColor": "#d4af37",
-          "navigationColor": "#090a0d",
-          "backgroundColor": "#090a0d",
-          "startUrl": "/Najmapp2/",
-          "iconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
-          "maskableIconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
-          "appVersionName": "1.0.0",
-          "appVersionCode": 1,
-          "signingKey": {
-            "path": "./android.keystore",
-            "alias": "android"
-          },
-          "generatorApp": "bubblewrap-cli",
-          "webManifestUrl": "https://saleemnasser390-debug.github.io/Najmapp2/manifest.json",
-          "fallbackType": "customtabs",
-          "orientation": "portrait",
-          "fingerprints": [],
-          "additionalTrustedOrigins": [],
-          "retainedBundles": [],
-          "minSdkVersion": 24
-        }
-        EOF
-
-    - name: Configure Bubblewrap
-      run: |
-        yes | npx @bubblewrap/cli doctor
-
-    # ✨ الخطوة المفقودة: إنشاء مشروع الأندرويد من ملف الإعدادات
     - name: Init Bubblewrap Project
       run: |
-        npx @bubblewrap/cli init --manifest="https://saleemnasser390-debug.github.io/Najmapp2/manifest.json" --directory=. --skipPwaValidation
+        # أمر الإنشاء في مجلد منفصل (app) لتجنب التعارض
+        yes | npx @bubblewrap/cli init --manifest https://saleemnasser390-debug.github.io/Najmapp2/manifest.json --directory app
+
+    - name: Configure Signing Key
+      run: |
+        cd app
+        # استخدام jq لإضافة مفتاح التوقيع لملف twa-manifest.json الذي أنشأته الأداة
+        jq --arg keystore "../android.keystore" --arg alias "android" \
+           '.signingKey = {"path": $keystore, "alias": $alias}' \
+           twa-manifest.json > twa-manifest.tmp && mv twa-manifest.tmp twa-manifest.json
+
+    - name: Build TWA
+      run: |
+        cd app
+        npx @bubblewrap/cli build --skipPwaValidation
       env:
         BUBBLEWRAP_KEYSTORE_PASSWORD: password123
         BUBBLEWRAP_KEY_PASSWORD: password123
-
-    - name: Build TWA (Skip Signing)
-      run: |
-        npx @bubblewrap/cli build --skipSigning
-      env:
-        BUBBLEWRAP_KEYSTORE_PASSWORD: password123
-        BUBBLEWRAP_KEY_PASSWORD: password123
-
-    - name: Sign APK with apksigner
-      run: |
-        BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-        $BUILD_TOOLS/apksigner sign \
-          --ks android.keystore \
-          --ks-key-alias android \
-          --ks-pass pass:password123 \
-          --key-pass pass:password123 \
-          --out app-release-signed.apk \
-          app-release-unsigned.apk
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
       with:
-        name: najm-app-2-apk
-        path: app-release-signed.apk
+        name: najm-app-apk
+        path: app/app-release-signed.apk
