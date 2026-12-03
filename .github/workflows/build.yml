@@ -24,17 +24,23 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
+    # ضبط مسار Android SDK للبيئة
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+      with:
+        cmdline-tools-version: 11076708
+        packages: 'platforms;android-34 build-tools;34.0.0'
+
     - name: Install Bubblewrap CLI
       run: npm install -g @bubblewrap/cli
 
     - name: Generate Keystore (مفتاح التوقيع)
       run: |
-        # إنشاء مفتاح توقيع تلقائي لضمان بناء التطبيق بدون توقف
         keytool -genkey -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass password123 -keypass password123 -dname "CN=Najm, OU=Dev, O=Najm, L=Sanaa, S=Sanaa, C=YE"
 
-    - name: Create TWA Manifest
+    - name: Configure Bubblewrap TWA Manifest
       run: |
-        # إنشاء ملف إعدادات يمنع النظام من طلب أي تدخل يدوي
+        # إنشاء ملف الإعدادات وتحديد مسار الـ SDK بدقة
         cat <<EOF > twa-manifest.json
         {
           "packageId": "com.najm.app2",
@@ -50,7 +56,6 @@ jobs:
           "maskableIconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
           "appVersionName": "1.0.0",
           "appVersionCode": 1,
-          "shortcuts": [],
           "signingKey": {
             "path": "./android.keystore",
             "alias": "android"
@@ -58,15 +63,6 @@ jobs:
           "generatorApp": "bubblewrap-cli",
           "webManifestUrl": "https://saleemnasser390-debug.github.io/Najmapp2/manifest.json",
           "fallbackType": "customtabs",
-          "features": {},
-          "alphaDependencies": {
-            "enabled": false
-          },
-          "enableNotifications": false,
-          "isChromeOSOnly": false,
-          "isMetaQuest": false,
-          "fullScopeUrl": "https://saleemnasser390-debug.github.io/Najmapp2/",
-          "minSdkVersion": 21,
           "orientation": "portrait",
           "fingerprints": [],
           "additionalTrustedOrigins": [],
@@ -80,6 +76,9 @@ jobs:
       env:
         BUBBLEWRAP_KEYSTORE_PASSWORD: password123
         BUBBLEWRAP_KEY_PASSWORD: password123
+        # إخبار الأداة بمسار الـ SDK الذي قمنا بتثبيته
+        ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
+        ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
