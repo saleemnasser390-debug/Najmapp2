@@ -1,0 +1,88 @@
+name: Build Android APK (Najmapp2)
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Install Bubblewrap CLI
+      run: npm install -g @bubblewrap/cli
+
+    - name: Generate Keystore (مفتاح التوقيع)
+      run: |
+        # إنشاء مفتاح توقيع تلقائي لضمان بناء التطبيق بدون توقف
+        keytool -genkey -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass password123 -keypass password123 -dname "CN=Najm, OU=Dev, O=Najm, L=Sanaa, S=Sanaa, C=YE"
+
+    - name: Create TWA Manifest
+      run: |
+        # إنشاء ملف إعدادات يمنع النظام من طلب أي تدخل يدوي
+        cat <<EOF > twa-manifest.json
+        {
+          "packageId": "com.najm.app2",
+          "host": "saleemnasser390-debug.github.io",
+          "name": "نجم الجملة 2",
+          "launcherName": "نجم الجملة",
+          "display": "standalone",
+          "themeColor": "#d4af37",
+          "navigationColor": "#090a0d",
+          "backgroundColor": "#090a0d",
+          "startUrl": "/Najmapp2/",
+          "iconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
+          "maskableIconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
+          "appVersionName": "1.0.0",
+          "appVersionCode": 1,
+          "shortcuts": [],
+          "signingKey": {
+            "path": "./android.keystore",
+            "alias": "android"
+          },
+          "generatorApp": "bubblewrap-cli",
+          "webManifestUrl": "https://saleemnasser390-debug.github.io/Najmapp2/manifest.json",
+          "fallbackType": "customtabs",
+          "features": {},
+          "alphaDependencies": {
+            "enabled": false
+          },
+          "enableNotifications": false,
+          "isChromeOSOnly": false,
+          "isMetaQuest": false,
+          "fullScopeUrl": "https://saleemnasser390-debug.github.io/Najmapp2/",
+          "minSdkVersion": 21,
+          "orientation": "portrait",
+          "fingerprints": [],
+          "additionalTrustedOrigins": [],
+          "retainedBundles": []
+        }
+        EOF
+
+    - name: Build TWA
+      run: |
+        npx @bubblewrap/cli build --skipPwaValidation
+      env:
+        BUBBLEWRAP_KEYSTORE_PASSWORD: password123
+        BUBBLEWRAP_KEY_PASSWORD: password123
+
+    - name: Upload APK
+      uses: actions/upload-artifact@v4
+      with:
+        name: najm-app-2-apk
+        path: app-release-signed.apk
