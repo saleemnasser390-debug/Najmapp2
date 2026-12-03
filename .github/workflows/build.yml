@@ -24,7 +24,6 @@ jobs:
         distribution: 'temurin'
         java-version: '17'
 
-    # ضبط مسار Android SDK للبيئة
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
       with:
@@ -34,13 +33,12 @@ jobs:
     - name: Install Bubblewrap CLI
       run: npm install -g @bubblewrap/cli
 
-    - name: Generate Keystore (مفتاح التوقيع)
+    - name: Generate Keystore
       run: |
         keytool -genkey -v -keystore android.keystore -alias android -keyalg RSA -keysize 2048 -validity 10000 -storepass password123 -keypass password123 -dname "CN=Najm, OU=Dev, O=Najm, L=Sanaa, S=Sanaa, C=YE"
 
-    - name: Configure Bubblewrap TWA Manifest
+    - name: Create TWA Manifest
       run: |
-        # إنشاء ملف الإعدادات وتحديد مسار الـ SDK بدقة
         cat <<EOF > twa-manifest.json
         {
           "packageId": "com.najm.app2",
@@ -56,6 +54,7 @@ jobs:
           "maskableIconUrl": "https://saleemnasser390-debug.github.io/Najmapp2/icon-512.png",
           "appVersionName": "1.0.0",
           "appVersionCode": 1,
+          "shortcuts": [],
           "signingKey": {
             "path": "./android.keystore",
             "alias": "android"
@@ -63,6 +62,15 @@ jobs:
           "generatorApp": "bubblewrap-cli",
           "webManifestUrl": "https://saleemnasser390-debug.github.io/Najmapp2/manifest.json",
           "fallbackType": "customtabs",
+          "features": {},
+          "alphaDependencies": {
+            "enabled": false
+          },
+          "enableNotifications": false,
+          "isChromeOSOnly": false,
+          "isMetaQuest": false,
+          "fullScopeUrl": "https://saleemnasser390-debug.github.io/Najmapp2/",
+          "minSdkVersion": 21,
           "orientation": "portrait",
           "fingerprints": [],
           "additionalTrustedOrigins": [],
@@ -70,13 +78,19 @@ jobs:
         }
         EOF
 
+    # ✨ الخطوة الأهم: إجبار الأداة على استخدام المسارات دون أسئلة تفاعلية
+    - name: Configure Bubblewrap (Non-interactive)
+      run: |
+        npx @bubblewrap/cli updateConfig \
+          --jdkPath="$JAVA_HOME_17_X64" \
+          --androidSdkPath="$ANDROID_SDK_ROOT"
+
     - name: Build TWA
       run: |
         npx @bubblewrap/cli build --skipPwaValidation
       env:
         BUBBLEWRAP_KEYSTORE_PASSWORD: password123
         BUBBLEWRAP_KEY_PASSWORD: password123
-        # إخبار الأداة بمسار الـ SDK الذي قمنا بتثبيته
         ANDROID_HOME: ${{ env.ANDROID_SDK_ROOT }}
         ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
 
