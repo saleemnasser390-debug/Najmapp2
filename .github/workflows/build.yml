@@ -25,8 +25,25 @@ jobs:
         cmdline-tools-version: 11076708
         packages: 'platforms;android-34 build-tools;34.0.0'
 
+    # ✨ التعديل 1: تثبيت حزمة bubblewrap النظامية وتعطيل قيود AppArmor
+    - name: Fix bubblewrap and AppArmor restrictions
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y bubblewrap socat
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
+        fi
+
     - name: Install Bubblewrap CLI
       run: npm install -g @bubblewrap/cli
+
+    # ✨ التعديل 2: إنشاء رابط رمزي (Symlink) لمسار SDK الصحيح
+    - name: Fix Android SDK Path for Bubblewrap
+      run: |
+        # مسار SDK في GitHub Actions هو /usr/local/lib/android/sdk
+        # الأداة تتوقع أن يكون المسار هو المجلد الذي يحتوي على bin/sdkmanager
+        sudo ln -sfn /usr/local/lib/android/sdk/cmdline-tools/latest/bin /usr/local/lib/android/sdk/bin || true
 
     - name: Generate Keystore
       run: |
@@ -68,7 +85,6 @@ jobs:
       run: |
         yes | npx @bubblewrap/cli doctor
 
-    # 1. البناء مع تخطي التوقيع
     - name: Build TWA (Skip Signing)
       run: |
         npx @bubblewrap/cli build --skipSigning --skipPwaValidation
@@ -76,12 +92,9 @@ jobs:
         BUBBLEWRAP_KEYSTORE_PASSWORD: password123
         BUBBLEWRAP_KEY_PASSWORD: password123
 
-    # 2. توقيع الـ APK يدوياً باستخدام apksigner
     - name: Sign APK with apksigner
       run: |
-        # تحديد مسار أحدث إصدار من build-tools
         BUILD_TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -n 1)
-        # توقيع الملف الناتج
         $BUILD_TOOLS/apksigner sign \
           --ks android.keystore \
           --ks-key-alias android \
