@@ -13,16 +13,12 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
-    - name: Set up Node.js
-      uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-
-    - name: Set up JDK 17
+    - name: Set up JDK 17 (Full JDK)
       uses: actions/setup-java@v4
       with:
         distribution: 'temurin'
         java-version: '17'
+        java-package: 'jdk' # يضمن تثبيت حزمة JDK كاملة لوجود أداة jarsigner
 
     - name: Setup Android SDK
       uses: android-actions/setup-android@v3
@@ -32,6 +28,14 @@ jobs:
 
     - name: Install Bubblewrap CLI
       run: npm install -g @bubblewrap/cli
+
+    - name: Disable AppArmor Restrictions (Ubuntu 24.04+ Fix)
+      run: |
+        # حل مشكلة الحظر الأمني في بيئة GitHub Actions
+        sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+        if [ -f /etc/apparmor.d/bwrap-userns-restrict ]; then
+          sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict || true
+        fi
 
     - name: Generate Keystore
       run: |
@@ -64,22 +68,22 @@ jobs:
           "orientation": "portrait",
           "fingerprints": [],
           "additionalTrustedOrigins": [],
-          "retainedBundles": []
+          "retainedBundles": [],
+          "minSdkVersion": 24
         }
         EOF
 
-    # ✨ الخدعة السحرية: تمرير "yes" لتجاوز جميع الأسئلة التفاعلية
     - name: Configure Bubblewrap (Non-interactive)
       run: |
         yes | npx @bubblewrap/cli doctor
 
-    # ✨ استخدام yes مرة أخرى لضمان البناء دون توقف
     - name: Build TWA
       run: |
         yes | npx @bubblewrap/cli build --skipPwaValidation
       env:
         BUBBLEWRAP_KEYSTORE_PASSWORD: password123
         BUBBLEWRAP_KEY_PASSWORD: password123
+        JAVA_HOME: ${{ env.JAVA_HOME_17_X64 }}
 
     - name: Upload APK
       uses: actions/upload-artifact@v4
